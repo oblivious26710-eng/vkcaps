@@ -85,3 +85,22 @@ python3 -m agb_core.cli runtime extract Winlator_11.2.apk --dest runtime/ --comp
 **glibc 动态链接**（Ubuntu proot 可直接跑）、**静态**，还是
 **依赖 Android linker64**（必须连 Winlator 的容器一起复用）。
 这一步就是「合理性检验」：先确认运行时能不能拿来用，再谈接线。
+
+## 可行性检验（已通过）
+
+```bash
+python3 scripts/verify_winlator_runtime.py Winlator_11.2.apk
+```
+
+在本机（天玑 + Ubuntu proot，arm64/glibc）实测结果：
+
+```
+[agb] ✓ wine-10.10
+[agb] ✓ Windows cmd.exe 正常执行
+```
+
+Winlator 的 `box64`（arm64，glibc 链接）和 `rootfs` 里的 `wine`（x86_64）
+可以直接复用，不需要连整个 Android App 一起改。
+唯一的前提：box64 的 ELF 解释器写死在
+`/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1`，
+把 rootfs 链到该路径即可。
