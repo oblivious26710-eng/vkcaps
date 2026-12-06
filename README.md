@@ -1,1 +1,73 @@
-# vkcaps
+# vkcaps / AGB Core
+
+在联发科天玑（ARM64 + Mali）Android 设备上运行 Windows 游戏，核心是一层**自动 GPU API 适配引擎**：检测游戏用什么图形 API，探测设备能给什么，自动挑一套翻译后端并组好运行环境。
+
+```
+① Game Importer        目录索引、完整性检查
+② API Detection        PE 导入表 → D3D8/9/10/11/12、OpenGL、Vulkan
+③ Compatibility        Vulkan 版本、扩展、驱动识别（PanVK / 厂商）
+④ Translation Manager  DXVK / VKD3D-Proton / Zink / 原生 Vulkan / wined3d
+⑤ Runtime Manager      Wine + Box64 + 环境变量 + 启动命令
+⑥ Mali Vulkan Backend  PanVK 或厂商驱动
+```
+
+## 当前进度
+
+| 阶段 | 状态 |
+| --- | --- |
+| ① Importer | 可用 |
+| ② API Detection | 可用（自研 PE 解析，无第三方依赖） |
+| ③ Compatibility | 可用（vulkaninfo / 能力档案） |
+| ④ Translation Manager | 可用（规则已覆盖降级链） |
+| ⑤ Runtime Manager | 可用（生成 env + 启动命令） |
+| ⑥ Mali 后端 | 待真机实测 |
+| Android App | 未开始 |
+
+18 个单测全绿，覆盖 PE 解析和全部路由规则。
+
+## 用法
+
+```bash
+# 探测本机 Vulkan 能力（容器里需要 vulkan-tools）
+python3 -m agb_core.cli probe --json device.json
+
+# 扫描游戏目录
+python3 -m agb_core.cli import /path/to/game
+
+# 生成方案（不启动）
+python3 -m agb_core.cli plan /path/to/game/game.exe --caps device.json
+
+# 真正启动
+python3 -m agb_core.cli run /path/to/game/game.exe --caps device.json --yes
+```
+
+输出示例：
+
+```
+图形 API   : d3d11
+翻译后端   : dxvk-1.10
+可信度     : low
+组件       : wine, box64, dxvk, dxgi
+判定依据   : 导入 d3d11.dll；Vulkan 1.3 不足，降级 DXVK 1.10
+注意       : Mali + PanVK 对 DXVK 2.x 的实测覆盖很差，大概率要靠降级
+```
+
+## 构建 Box64
+
+```bash
+./scripts/bootstrap-dev.sh     # 装 Android NDK
+./scripts/build-box64.sh       # 交叉编译 arm64-v8a
+```
+
+Codespaces 里可直接用 `.devcontainer`，无需本地环境。
+
+## 天玑的现实约束
+
+天玑是 **Mali GPU**，不是骁龙常见的 Adreno。Winlator 那套体验建立在 Turnip（成熟的开源 Vulkan 驱动）之上；Mali 只有 PanVK 和厂商驱动，Vulkan 特性覆盖差一截，DXVK 的兼容性会明显更低。这是硬件+驱动决定的，不是代码能绕过的。
+
+所以 AGB Core 的价值在于：**别让用户自己猜该开哪个后端**——先探测，再选路，选不了就明确告诉用户为什么。
+
+## 文档
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/ROADMAP.md](docs/ROADMAP.md)

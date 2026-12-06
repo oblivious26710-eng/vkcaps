@@ -1,0 +1,16 @@
+[project]
+name = "agb-core"
+version = "0.1.0"
+description = "AGB Core —— 自动 GPU API 适配引擎"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+agb = "agb_core.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["agb_core"]

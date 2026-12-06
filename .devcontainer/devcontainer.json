@@ -1,0 +1,12 @@
+{
+  "name": "vkcaps",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  "postCreateCommand": "bash scripts/bootstrap-dev.sh",
+  "containerEnv": { "ANDROID_NDK_HOME": "/opt/android-ndk" },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vscode.cmake-tools", "ms-python.python"]
+    }
+  }
+}
