@@ -6,3 +6,7 @@ out/
 ndk.zip
 box64/
 *.log
+.gradle/
+app/build/
+build/
+local.properties
