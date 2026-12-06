@@ -94,3 +94,34 @@ class PlannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FalsePositiveTests(unittest.TestCase):
+    def test_gdi32_only_is_not_opengl(self):
+        api, _ = detect_api(pe(imports=("kernel32.dll", "gdi32.dll", "user32.dll")))
+        self.assertEqual(api, "none")
+
+    def test_opengl_still_detected(self):
+        api, _ = detect_api(pe(imports=("opengl32.dll", "gdi32.dll")))
+        self.assertEqual(api, "opengl")
+
+
+class BackwardCompatibilityTests(unittest.TestCase):
+    def test_no_bc_support_blocks_dxvk(self):
+        device = caps()
+        device.texture_compression_bc = False
+        plan = make_plan(pe(), device)
+        self.assertEqual(plan.backend, "wined3d")
+        self.assertFalse(plan.supported)
+        self.assertTrue(any("BC 纹理" in w for w in plan.evidence + plan.warnings))
+
+    def test_unknown_bc_warns_but_proceeds(self):
+        plan = make_plan(pe(), caps())  # 默认 None
+        self.assertEqual(plan.backend, "dxvk-2.x")
+        self.assertTrue(any("BC" in w for w in plan.warnings))
+
+    def test_vkd3d_has_no_dxr_config(self):
+        device = caps(exts=("VK_EXT_descriptor_indexing",))
+        plan = make_plan(pe(imports=("d3d12.dll",)), device)
+        self.assertEqual(plan.backend, "vkd3d-proton")
+        self.assertNotIn("dxr", plan.env.get("VKD3D_CONFIG", ""))

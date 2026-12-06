@@ -21,7 +21,7 @@ _API_SIGNATURES = {
     "d3d8": ("d3d8.dll",),
     "ddraw": ("ddraw.dll",),
     "vulkan": ("vulkan-1.dll",),
-    "opengl": ("opengl32.dll", "gdi32.dll"),
+    "opengl": ("opengl32.dll",),
 }
 
 _API_FUNCTIONS = {
@@ -36,9 +36,9 @@ _API_FUNCTIONS = {
 
 # 各个图形后端对 Vulkan 的最低要求
 BACKEND_REQUIREMENTS = {
-    "vkd3d-proton": {"vk": (1, 3, 0), "exts": ("VK_EXT_descriptor_indexing",)},
-    "dxvk-2.x": {"vk": (1, 3, 0), "exts": ()},
-    "dxvk-1.10": {"vk": (1, 1, 0), "exts": ()},
+    "vkd3d-proton": {"vk": (1, 3, 0), "exts": ("VK_EXT_descriptor_indexing",), "bc": True},
+    "dxvk-2.x": {"vk": (1, 3, 0), "exts": (), "bc": True},
+    "dxvk-1.10": {"vk": (1, 1, 0), "exts": (), "bc": True},
     "zink": {"vk": (1, 0, 0), "exts": ()},
     "wined3d": {"vk": (0, 0, 0), "exts": ()},
     "native": {"vk": (1, 0, 0), "exts": ()},
@@ -107,29 +107,27 @@ def _missing(backend: str, caps: DeviceCaps) -> list[str]:
     for ext in req["exts"]:
         if ext not in caps.extensions:
             missing.append(f"缺少扩展 {ext}")
+    if req.get("bc") and caps.texture_compression_bc is False:
+        missing.append("设备不支持 BC 纹理压缩（DXVK 硬性要求）")
     return missing
 
 
 def choose_backend(api: str, caps: DeviceCaps) -> tuple[str, list[str]]:
     """返回 (backend, 说明)。按 API 分派，失败时逐级降级。"""
     if api == "d3d12":
-        if not _missing("vkd3d-proton", caps):
+        miss = _missing("vkd3d-proton", caps)
+        if not miss:
             return "vkd3d-proton", ["Vulkan 1.3 + descriptor indexing 满足"]
-        return "wined3d", ["VKD3D 条件不满足，只能降级 wined3d（D3D12 基本不可用）"]
+        return "wined3d", [f"VKD3D 条件不满足（{miss[0]}），D3D12 基本不可用"]
 
-    if api in ("d3d11", "d3d10"):
-        if not _missing("dxvk-2.x", caps):
+    if api in ("d3d11", "d3d10", "d3d9"):
+        miss2 = _missing("dxvk-2.x", caps)
+        if not miss2:
             return "dxvk-2.x", ["Vulkan 1.3 满足，用 DXVK 2.x"]
-        if not _missing("dxvk-1.10", caps):
-            return "dxvk-1.10", ["Vulkan 1.3 不足，降级 DXVK 1.10"]
-        return "wined3d", ["Vulkan 版本过低，降级 wined3d"]
-
-    if api == "d3d9":
-        if not _missing("dxvk-2.x", caps):
-            return "dxvk-2.x", ["用 DXVK 2.x"]
-        if not _missing("dxvk-1.10", caps):
-            return "dxvk-1.10", ["用 DXVK 1.10"]
-        return "wined3d", ["Vulkan 版本过低，降级 wined3d"]
+        miss1 = _missing("dxvk-1.10", caps)
+        if not miss1:
+            return "dxvk-1.10", [f"DXVK 2.x 不满足（{miss2[0]}），降级 DXVK 1.10"]
+        return "wined3d", [f"DXVK 不可用（{miss1[0]}），降级 wined3d"]
 
     if api == "d3d8":
         return "d3d8to9", ["D3D8 先经 d3d8to9 转 D3D9，再交给 DXVK"]
@@ -160,7 +158,8 @@ def _env_for(backend: str, caps: DeviceCaps) -> dict[str, str]:
         env["DXVK_HUD"] = "fps"
     if backend == "vkd3d-proton":
         env["WINEDLLOVERRIDES"] = "d3d12,d3d12core=n,b"
-        env["VKD3D_CONFIG"] = "dxr,dxr11"
+        # 不开 DXR：Mali 上既无硬件光追，PanVK 也没实现对应扩展
+        env.setdefault("VKD3D_CONFIG", "")
     if backend == "zink":
         env["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
         env["GALLIUM_DRIVER"] = "zink"
@@ -203,6 +202,10 @@ def make_plan(pe: PEInfo, caps: DeviceCaps) -> Plan:
     if backend == "wined3d" and api in ("d3d10", "d3d11", "d3d12"):
         supported = False
         warnings.append("当前设备无法提供该 API 所需的 Vulkan 能力，D3D10+ 基本跑不起来")
+
+    if backend in ("dxvk-2.x", "dxvk-1.10", "d3d8to9", "vkd3d-proton") \
+            and caps.texture_compression_bc is None:
+        warnings.append("没有探测到 BC 纹理压缩能力，DXVK 可能起不来，先跑 `agb probe`")
 
     if caps.is_mali and backend in ("dxvk-2.x", "vkd3d-proton"):
         confidence = "low"

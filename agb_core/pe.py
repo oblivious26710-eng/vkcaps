@@ -139,13 +139,15 @@ def parse_pe(path: Path) -> PEInfo:
         info.is_dotnet = True
 
     if len(dirs) > 1 and dirs[1][0] != 0:
-        info.imports, info.import_functions = _parse_imports(data, dirs[1][0], sections)
+        info.imports, info.import_functions = _parse_imports(
+            data, dirs[1][0], sections, info.bits
+        )
 
     return info
 
 
 def _parse_imports(
-    data: bytes, rva: int, sections: list[Section]
+    data: bytes, rva: int, sections: list[Section], bits: int
 ) -> tuple[list[str], set[str]]:
     imports: list[str] = []
     functions: set[str] = set()
@@ -173,29 +175,35 @@ def _parse_imports(
             imports.append(dll)
 
         # 只抽少量函数名做启发式，避免大文件开销
-        funcs = _parse_thunks(data, original_first_thunk or first_thunk, sections, limit=64)
+        funcs = _parse_thunks(
+            data, original_first_thunk or first_thunk, sections, bits, limit=64
+        )
         functions.update(funcs)
 
     return imports, functions
 
 
 def _parse_thunks(
-    data: bytes, thunk_rva: int, sections: list[Section], limit: int = 64
+    data: bytes, thunk_rva: int, sections: list[Section], bits: int = 64, limit: int = 64
 ) -> set[str]:
     out: set[str] = set()
     off = _rva_to_offset(thunk_rva, sections)
     if off is None:
         return out
 
+    # PE32 的 thunk 是 4 字节，PE32+ 是 8 字节；序数标志分别是 bit31 / bit63
+    size = 8 if bits == 64 else 4
+    fmt = "<Q" if bits == 64 else "<I"
+    ordinal_flag = 1 << 63 if bits == 64 else 1 << 31
+
     for i in range(limit):
-        entry = off + i * 8
-        if entry + 8 > len(data):
+        entry = off + i * size
+        if entry + size > len(data):
             break
-        value = struct.unpack_from("<Q", data, entry)[0]
+        value = struct.unpack_from(fmt, data, entry)[0]
         if value == 0:
             break
-        # 最高位为 1 表示按序号导入
-        if value & (1 << 63):
+        if value & ordinal_flag:
             continue
         name_off = _rva_to_offset(value & 0x7FFFFFFF, sections)
         if name_off is None or name_off + 2 > len(data):

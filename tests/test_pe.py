@@ -38,3 +38,28 @@ class PEParserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PE32Tests(unittest.TestCase):
+    """32 位 PE 的 thunk 是 4 字节，之前的实现按 8 字节读会错位。"""
+
+    def _parse(self, **kw):
+        import tempfile
+        data = build_pe(bits=32, machine=0x014C, **kw)
+        with tempfile.NamedTemporaryFile(suffix=".exe", delete=False) as f:
+            f.write(data)
+            p = Path(f.name)
+        try:
+            return parse_pe(p)
+        finally:
+            p.unlink()
+
+    def test_pe32_bits(self):
+        info = self._parse()
+        self.assertEqual(info.bits, 32)
+        self.assertEqual(info.machine, "x86")
+
+    def test_pe32_imports_parsed(self):
+        info = self._parse(dll="d3d9.dll", func="Direct3DCreate9")
+        self.assertEqual(info.imports, ["d3d9.dll"])
+        self.assertIn("Direct3DCreate9", info.import_functions)

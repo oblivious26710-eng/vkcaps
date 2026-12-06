@@ -14,6 +14,7 @@ from .pe import PEError, parse_pe
 from .planner import make_plan
 from .runtime import build_launch
 from .winlator import analyze, extract_apk, index_apk, summarize
+from .winlator_runtime import RuntimeMissing, WinlatorRuntime
 
 
 def _caps(args: argparse.Namespace) -> DeviceCaps:
@@ -133,7 +134,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"  · {w}", file=sys.stderr)
         return 2
 
-    launch = build_launch(plan, exe, caps)
+    if args.runtime:
+        try:
+            runtime = WinlatorRuntime.detect(Path(args.runtime))
+        except RuntimeMissing as exc:
+            print(f"! {exc}", file=sys.stderr)
+            return 1
+        launch = runtime.launch(plan, exe, caps)
+    else:
+        launch = build_launch(plan, exe, caps)
+
     print("将执行:")
     print("  " + launch.shell_line())
     if not args.yes:
@@ -211,6 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("target")
     run.add_argument("--caps", help="能力档案 JSON")
     run.add_argument("--yes", action="store_true", help="真正启动")
+    run.add_argument("--runtime", help="Winlator 运行时目录（含 box64/ 与 rootfs/）")
     run.set_defaults(func=cmd_run)
 
     rt = sub.add_parser("runtime", help="检查/解包 Winlator 运行时")

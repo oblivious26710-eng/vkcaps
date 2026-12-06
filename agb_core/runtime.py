@@ -23,9 +23,9 @@ class Launch:
         return f"env {exports} {shlex.join(self.argv)}"
 
 
-def build_env(plan: Plan, caps: DeviceCaps, base: dict[str, str] | None = None) -> dict[str, str]:
-    env = dict(base if base is not None else os.environ)
-    env.update(plan.env)
+def build_env(plan: Plan, caps: DeviceCaps) -> dict[str, str]:
+    """只返回需要覆盖的变量；执行时再合并 os.environ，避免把整个环境打印出来。"""
+    env = dict(plan.env)
     env.setdefault("WINEPREFIX", str(Path.home() / ".vkcaps" / "prefix"))
     if caps.driver == "panvk":
         env.setdefault("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/panvk_icd.aarch64.json")
@@ -46,5 +46,5 @@ def build_launch(plan: Plan, exe: Path, caps: DeviceCaps, wine: str = "wine") ->
 def run(launch: Launch, dry_run: bool = True) -> int:
     if dry_run:
         return 0
-    proc = subprocess.run(launch.argv, env=launch.env, cwd=launch.cwd)
+    proc = subprocess.run(launch.argv, env={**os.environ, **launch.env}, cwd=launch.cwd)
     return proc.returncode

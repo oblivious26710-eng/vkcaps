@@ -104,3 +104,16 @@ Winlator 的 `box64`（arm64，glibc 链接）和 `rootfs` 里的 `wine`（x86_6
 唯一的前提：box64 的 ELF 解释器写死在
 `/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1`，
 把 rootfs 链到该路径即可。
+
+## 已修复的解析问题（v0.4）
+
+- PE32 的导入 thunk 按 4 字节读（之前一律 8 字节，32 位老游戏会解析错位）
+- `gdi32.dll` 不再当作 OpenGL 标志（普通窗口程序曾被误判成 OpenGL）
+- 增加 `textureCompressionBC` 检查：DXVK/VKD3D 硬性要求，缺失或未知会降级/告警
+- vulkaninfo 解析改为递归扫键值，不再依赖想象中的固定字段路径
+- 去掉 Mali 上无意义的 DXR 配置和未使用的常量
+
+## 容器里跑不了图形
+
+Ubuntu proot 内**没有 `/dev/dri`、`/dev/mali`，也没有 libvulkan**，所以 DXVK/PanVK
+的实际表现只能在 Android App 里测。这正是做 APK 的理由，不只是为了好看。
