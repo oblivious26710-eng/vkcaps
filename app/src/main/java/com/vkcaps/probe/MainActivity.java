@@ -2,6 +2,7 @@ package com.vkcaps.probe;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.pm.ConfigurationInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -79,7 +80,7 @@ public class MainActivity extends Activity {
           .append(Build.VERSION.SDK_INT).append(")\n\n");
 
         ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        ActivityManager.DeviceConfigurationInfo cfg = am.getDeviceConfigurationInfo();
+        ConfigurationInfo cfg = am.getDeviceConfigurationInfo();
         sb.append("GLES: ").append(cfg.getGlEsVersion()).append("\n");
 
         sb.append("vulkan(prop): ").append(getProp("ro.hardware.vulkan")).append("\n");
