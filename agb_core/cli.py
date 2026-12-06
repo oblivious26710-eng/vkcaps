@@ -13,6 +13,7 @@ from .importer import check_integrity, scan
 from .pe import PEError, parse_pe
 from .planner import make_plan
 from .runtime import build_launch
+from .winlator import analyze, extract_apk, index_apk, summarize
 
 
 def _caps(args: argparse.Namespace) -> DeviceCaps:
@@ -142,6 +143,50 @@ def cmd_run(args: argparse.Namespace) -> int:
     return exec_run(launch, dry_run=False)
 
 
+def cmd_runtime(args: argparse.Namespace) -> int:
+    from .winlator import ASSET_PREFIXES  # noqa: F401
+
+    apk = Path(args.apk)
+    if args.action == "extract":
+        if not args.dest:
+            print("! extract 需要 --dest", file=sys.stderr)
+            return 1
+        comps = set(args.components.split(",")) if args.components else None
+        files = extract_apk(apk, Path(args.dest), comps)
+        print(f"解出 {len(files)} 个文件到 {args.dest}")
+        return 0
+
+    entries = index_apk(apk)
+    if not entries:
+        print("! 这个 APK 里没有 assets/（资源可能由 App 首次启动时下载）")
+        return 2
+
+    grouped = summarize(entries)
+    total = sum(e.size for e in entries)
+    print(f"资产: {len(entries)} 个，{total / 1048576:.1f} MB")
+    for comp, items in sorted(grouped.items()):
+        size = sum(i.size for i in items)
+        print(f"  {comp:8s} {len(items):4d} 个  {size / 1048576:8.1f} MB")
+
+    report = analyze(apk)
+    if report.binaries:
+        print("\n可执行文件:")
+        seen = set()
+        for b in report.binaries[:20]:
+            key = (b.path.name, b.machine)
+            if key in seen:
+                continue
+            seen.add(key)
+            print(f"  {b.path.name}: {b.machine}/{b.bits}位  {b.verdict()}")
+    else:
+        print("\n没有直接以 ELF 形式存放的可执行文件（可能在压缩包里）")
+
+    print("\n结论: " + report.verdict())
+    for w in report.warnings:
+        print(f"! {w}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="agb", description="AGB Core：自动 GPU API 适配引擎")
     p.add_argument("--version", action="version", version=f"agb {__version__}")
@@ -167,6 +212,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--caps", help="能力档案 JSON")
     run.add_argument("--yes", action="store_true", help="真正启动")
     run.set_defaults(func=cmd_run)
+
+    rt = sub.add_parser("runtime", help="检查/解包 Winlator 运行时")
+    rt.add_argument("action", choices=["inspect", "extract"])
+    rt.add_argument("apk")
+    rt.add_argument("--dest", help="extract 的输出目录")
+    rt.add_argument("--components", help="只解指定组件，逗号分隔，如 box64,wine")
+    rt.set_defaults(func=cmd_runtime)
 
     return p
 

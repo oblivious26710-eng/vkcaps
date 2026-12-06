@@ -71,3 +71,17 @@ Codespaces 里可直接用 `.devcontainer`，无需本地环境。
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
+
+## 复用 Winlator 运行时
+
+转译层不自己编，直接用 Winlator 的产物，先判断能不能在目标环境跑：
+
+```bash
+python3 -m agb_core.cli runtime inspect Winlator_11.2.apk
+python3 -m agb_core.cli runtime extract Winlator_11.2.apk --dest runtime/ --components box64,wine
+```
+
+`inspect` 会解析 APK 内 `assets/` 下的 ELF，判断每个二进制是
+**glibc 动态链接**（Ubuntu proot 可直接跑）、**静态**，还是
+**依赖 Android linker64**（必须连 Winlator 的容器一起复用）。
+这一步就是「合理性检验」：先确认运行时能不能拿来用，再谈接线。
